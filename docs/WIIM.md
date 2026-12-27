@@ -1,25 +1,18 @@
-# WiiM Pro and the AI DJ playlist
+# Playing on the WiiM Pro
 
-The AI DJ playlist keeps the same ID when its contents change. What is **not known** is whether a WiiM preset reads the playlist fresh each time or plays a stored copy of its tracks.
+Ask Claude: *"Make me a mellow hour and play it on the WiiM."* It puts the session on **Steve's AI DJ**, then tells the WiiM to start that preset. Your PC must be on, with Claude Desktop open, and on the same home network as the WiiM.
 
-The nearest evidence is mixed. Users playing home media servers found that [presets kept the old track list](https://forum.wiimhome.com/threads/presets-to-play-the-latest-version-of-a-playlist.7194/), and WiiM called it a known issue in May 2025. That thread is not about YouTube Music, so it needs testing on your own device.
+## Set up once
 
-## Five-minute test
+1. In the WiiM Home app, open YouTube Music and find **Steve's AI DJ** in your library.
+2. Save it as a preset, keeping that name. Any free preset number is fine.
 
-1. Ask Claude: *"Put a short 20-minute session on my AI DJ playlist."*
-2. In the WiiM Home app, open YouTube Music, find **Steve's AI DJ**, and save it to a preset.
-3. Press the preset. Note the first track.
-4. Ask Claude: *"Replace my AI DJ playlist with something completely different."*
-5. Check in the YouTube Music app that the new tracks are there.
-6. Press the preset again. Is it the new first track?
-7. If not, wait 15 minutes and try once more. Then restart the WiiM and try again.
+The WiiM is found automatically. If it is not, add its address to `config.toml` as `wiim_host`.
 
-| Result | What to do |
-|---|---|
-| New tracks play | The preset works as intended. |
-| New tracks only after a wait or restart | Fine for daily use; allow for the delay. |
-| Old tracks keep playing | Open the playlist from YouTube Music inside the WiiM Home app instead of using the preset, or cast it from your phone. Re-saving the preset also refreshes it. |
+## Does the preset pick up new sessions?
 
-Tell Claude the result so it is remembered.
+**Not yet known.** The playlist keeps the same ID when its contents change, but WiiM may store a copy of the tracks when you save the preset. Users of [home media servers](https://forum.wiimhome.com/threads/presets-to-play-the-latest-version-of-a-playlist.7194/) saw old track lists, and it [varies between streaming services](https://forum.wiimhome.com/threads/playlists-as-presets.6418/). Neither thread covers YouTube Music.
+
+Claude checks this for you: after starting the preset it compares what is playing with the current session, and says so if they differ. If they do, either save the preset again, or open the playlist in YouTube Music on your phone and cast it to the WiiM, which always uses the current version.
 
 **Music may continue after the session ends.** WiiM users report that YouTube Music [keeps playing similar tracks](https://forum.wiimhome.com/threads/music-continues-after-playing-playlist-in-preset.8184) after a playlist finishes, with no setting in the WiiM app to stop it at the time of writing.

@@ -415,6 +415,14 @@ def build_server(open_curator: Callable[[], Curator]) -> MCPServer:
         """Return a playable YouTube Music link for a playlist, after checking that it exists."""
         return run(lambda c: c.playlist_link(playlist))
 
+    @server.tool(annotations=WRITE)
+    def play_on_wiim() -> Result:
+        """Start the AI DJ playlist on the user's WiiM player. Use only when they want to hear it there now.
+
+        First put the session on the AI DJ playlist with create_listening_session(destination='ai_dj').
+        """
+        return run(lambda c: c.play_on_wiim())
+
     return server
 
 

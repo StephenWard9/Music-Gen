@@ -24,11 +24,13 @@ The assistant does the musical thinking. The server supplies facts, checks a pro
 - **Takeout wins over live history** for the days it covers, so plays are not counted twice.
 - **Writes are never retried automatically**, because a request that timed out may still have worked. The playlist is read back instead.
 
+- **WiiM playback presses a preset.** WiiM's local API cannot be handed a YouTube Music playlist, but it can start a preset, so `wiim.py` presses the one holding the AI DJ playlist and then checks what is playing.
+
 ## Where future features fit
 
 | Feature | Approach |
 |---|---|
-| WiiM playback, Home Assistant | A module beside `ytm.py` that takes a playlist link, and one new tool |
+| Home Assistant | A module beside `wiim.py`, and one new tool |
 | Android and remote access | A new entry point that serves `build_server` over HTTP. It must add OAuth first |
 | Continuous radio | `playlists.add` on the AI DJ playlist, driven by a scheduled task |
 | Automatic profile updates | `LibrarySync.run` from Windows Task Scheduler; it already works in resumable steps |

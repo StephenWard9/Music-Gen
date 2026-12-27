@@ -16,6 +16,9 @@ default_discovery_mode = "balanced"
 # Set only if your music lives on a YouTube brand account (see docs/TROUBLESHOOTING.md)
 # brand_account_id = ""
 
+# The WiiM player is found automatically. Set its address only if that does not work.
+# wiim_host = "192.168.1.50"
+
 [quality]
 duration_tolerance = 0.10        # 0.10 = within 10% of the requested length
 max_tracks_per_artist = 2        # per session

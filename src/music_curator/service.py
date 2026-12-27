@@ -16,6 +16,7 @@ from .errors import CuratorError
 from .models import Track, artist_key, tracks_from_raw
 from .playlists import AI_DJ, PlaylistManager, playlist_url
 from .profile import FamiliarityIndex, LibrarySync, Taste
+from .wiim import WiiM
 from .ytm import MusicService, build_client
 
 
@@ -34,6 +35,7 @@ class Curator:
         self.taste = Taste(db, settings)
         self.sync = LibrarySync(db, music, settings)
         self.playlists = PlaylistManager(db, music, settings, settle_seconds)
+        self.wiim = WiiM(db, settings.wiim_host)
 
     @classmethod
     def open(cls, paths: Paths | None = None, client_factory: Callable[[], Any] | None = None) -> Curator:
@@ -397,6 +399,12 @@ class Curator:
     def playlist_link(self, playlist: str) -> dict[str, Any]:
         data = self.music.playlist(self.playlists.resolve(playlist), 1)
         return {"title": data["title"], "url": playlist_url(data["id"]), "privacy": data["privacy"], "tracks": data["count"]}
+
+    def play_on_wiim(self) -> dict[str, Any]:
+        playlist = self.music.playlist(self.playlists.resolve(AI_DJ), None)
+        if not playlist["tracks"]:
+            raise CuratorError("no_tracks", "The AI DJ playlist is empty. Create a session on it first.")
+        return self.wiim.play_preset(self.settings.ai_dj_title, [t.title for t in playlist["tracks"]])
 
     def status(self) -> dict[str, Any]:
         signed_in: dict[str, Any]

@@ -1,0 +1,74 @@
+import json
+
+import pytest
+import requests
+
+from music_curator.curation import SessionTrack
+from music_curator.errors import CuratorError
+from music_curator.wiim import WiiM, check_local
+from fake_youtube import vid
+
+
+class FakePlayer:
+    def __init__(self, presets=("Radio", "Steve's AI DJ"), title="Piece 0", project="WiiM_Pro_with_gc4a"):
+        self.presets, self.title, self.project, self.pressed = presets, title, project, []
+
+    def __call__(self, host, command):
+        if host != "192.168.1.50":
+            raise requests.ConnectTimeout()
+        if command.startswith("MCUKeyShortClick:"):
+            self.pressed.append(int(command.split(":")[1]))
+            return "OK"
+        return json.dumps(
+            {
+                "getStatusEx": {"DeviceName": "Lounge", "project": self.project},
+                "getPresetInfo": {"preset_list": [{"number": n, "name": p} for n, p in enumerate(self.presets, 1)]},
+                "getPlayerStatus": {"status": "play"},
+                "getMetaInfo": {"metaData": {"title": self.title}},
+            }[command]
+        )
+
+
+def attach(curator, player, search=lambda: ["192.168.1.9", "192.168.1.50"], host=None):
+    curator.wiim = WiiM(curator.db, host, send=player, search=search, pause=lambda _: None)
+    curator.create_session(
+        "x", [SessionTrack(video_id=vid("frahm0")), SessionTrack(video_id=vid("new1"))], "ai_dj", None,
+        stages=[], target_minutes=None, mode=None, unfamiliar_percent=None, accept_issues=[],
+    )
+
+
+def code(action):
+    with pytest.raises(CuratorError) as caught:
+        action()
+    return caught.value.code
+
+
+def test_finds_the_player_and_presses_the_right_preset(analysed):
+    player = FakePlayer()
+    attach(analysed, player)
+    result = analysed.play_on_wiim()
+    assert player.pressed == [2] and result["matches_current_session"] is True
+    analysed.wiim._search = lambda: pytest.fail("the address should be remembered")
+    analysed.play_on_wiim()
+
+
+def test_old_copy_of_the_playlist_is_reported(analysed):
+    attach(analysed, FakePlayer(title="Last week's song"))
+    result = analysed.play_on_wiim()
+    assert result["matches_current_session"] is False and "re-save" in result["note"]
+
+
+def test_problems_are_explained(analysed):
+    player = FakePlayer(presets=("Radio",))
+    attach(analysed, player)
+    assert code(analysed.play_on_wiim) == "wiim_preset_missing" and player.pressed == []
+    attach(analysed, FakePlayer(project="SomeTV"))
+    assert code(analysed.play_on_wiim) == "wiim_not_found"
+    attach(analysed, FakePlayer(), search=list)
+    analysed.db.execute("DELETE FROM meta WHERE key = 'wiim_host'")
+    assert code(analysed.play_on_wiim) == "wiim_not_found"
+
+
+@pytest.mark.parametrize("host", ["8.8.8.8", "example.com", "127.0.0.1", "192.168.1.5/x"])
+def test_only_home_network_addresses_are_allowed(host):
+    assert code(lambda: check_local(host)) == "wiim_address_invalid"

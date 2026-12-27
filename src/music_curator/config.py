@@ -52,6 +52,7 @@ class Settings(_Section):
     ai_dj_title: str = Field("Steve's AI DJ", min_length=1, max_length=150)
     default_discovery_mode: DiscoveryMode = "balanced"
     brand_account_id: str | None = None
+    wiim_host: str | None = None
     quality: QualitySettings = QualitySettings()
     familiarity: FamiliaritySettings = FamiliaritySettings()
     limits: LimitSettings = LimitSettings()
@@ -125,7 +126,7 @@ def load_settings(paths: Paths) -> Settings:
             data = tomllib.loads(paths.config.read_text(encoding="utf-8-sig"))
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
             raise CuratorError("config_invalid", f"{paths.config} is not valid TOML: {exc}") from exc
-    for name in ("timezone", "read_only", "ai_dj_title", "default_discovery_mode", "brand_account_id"):
+    for name in ("timezone", "read_only", "ai_dj_title", "default_discovery_mode", "brand_account_id", "wiim_host"):
         value = os.environ.get(f"MUSIC_CURATOR_{name.upper()}")
         if value:
             data[name] = value

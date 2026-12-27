@@ -1,0 +1,181 @@
+"""Starts the AI DJ preset on a WiiM player over the home network.
+
+WiiM has no way to be handed a YouTube Music playlist directly, but its local HTTP API can press a
+preset. So the user saves the permanent AI DJ playlist to a preset once, and this presses it.
+API: https://www.wiimhome.com/pdf/HTTP%20API%20for%20WiiM%20Products.pdf
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import re
+import socket
+import time
+import warnings
+from collections.abc import Callable, Collection
+from typing import Any
+
+import requests
+from urllib3.exceptions import InsecureRequestWarning
+
+from .db import Database
+from .errors import CuratorError
+from .models import normalise
+
+_SEARCH = (
+    "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
+    "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
+)
+
+
+def check_local(host: str) -> str:
+    """Only ever talk to a device on the home network."""
+    try:
+        address = ipaddress.ip_address(host.strip())
+    except ValueError as exc:
+        raise CuratorError("wiim_address_invalid", "wiim_host must be an IP address such as 192.168.1.50.") from exc
+    if address.version != 4 or not address.is_private or address.is_loopback or address.is_unspecified:
+        raise CuratorError("wiim_address_invalid", "wiim_host must be an address on the home network.")
+    return str(address)
+
+
+def send_command(host: str, command: str) -> str:
+    """One API call. WiiM uses a self-signed certificate, so it cannot be verified; nothing private is sent."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", InsecureRequestWarning)
+        session = requests.Session()
+        session.trust_env = False  # a proxy cannot reach a device at home
+        try:
+            response = session.get(
+                f"https://{host}/httpapi.asp?command={command}", timeout=5, verify=False, allow_redirects=False
+            )
+            response.raise_for_status()
+        finally:
+            session.close()
+    response.encoding = "utf-8"
+    return response.text
+
+
+def discover(seconds: float = 3.0) -> list[str]:
+    """Addresses of media players that answer a standard network search."""
+    found: list[str] = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(0.5)
+        try:
+            for _ in range(2):
+                sock.sendto(_SEARCH.encode(), ("239.255.255.250", 1900))
+        except OSError:
+            return []
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            try:
+                _, (address, _) = sock.recvfrom(4096)
+            except OSError:
+                continue
+            if address not in found:
+                found.append(address)
+    return found
+
+
+class WiiM:
+    def __init__(
+        self,
+        db: Database,
+        configured_host: str | None,
+        send: Callable[[str, str], str] = send_command,
+        search: Callable[[], list[str]] = discover,
+        pause: Callable[[float], None] = time.sleep,
+    ):
+        self.db, self.configured_host, self._send, self._search, self._pause = db, configured_host, send, search, pause
+
+    def _json(self, host: str, command: str) -> dict[str, Any]:
+        data = json.loads(self._send(host, command))
+        if not isinstance(data, dict):
+            raise ValueError("unexpected reply")
+        return data
+
+    def _identify(self, host: str) -> str | None:
+        """The player's name if a WiiM is at this address."""
+        try:
+            info = self._json(host, "getStatusEx")
+        except (requests.RequestException, ValueError):
+            return None
+        if not re.search(r"wiim", f"{info.get('project')} {info.get('DeviceName')} {info.get('ssid')}", re.IGNORECASE):
+            return None
+        return str(info.get("DeviceName") or "WiiM")
+
+    def find(self) -> tuple[str, str]:
+        if self.configured_host:
+            candidates = [check_local(self.configured_host)]
+        else:
+            known = self.db.get_meta("wiim_host")
+            if known and (name := self._identify(known)):
+                return known, name
+            candidates = [a for a in self._search() if ipaddress.ip_address(a).is_private]
+        players = [(host, name) for host in candidates if (name := self._identify(host))]
+        if not players:
+            raise CuratorError(
+                "wiim_not_found",
+                "No WiiM player answered on the home network.",
+                hint=(
+                    "Check that it is on and on the same network as this PC. If it still is not found, put its address "
+                    "(WiiM Home app > device settings) in config.toml as wiim_host."
+                ),
+            )
+        if len(players) > 1:
+            raise CuratorError(
+                "wiim_several_found",
+                "More than one WiiM player was found.",
+                hint="Put the right address in config.toml as wiim_host.",
+                players=[f"{name} at {host}" for host, name in players],
+            )
+        self.db.set_meta("wiim_host", players[0][0])
+        return players[0]
+
+    def play_preset(self, preset_name: str, expected_titles: Collection[str]) -> dict[str, Any]:
+        """Press the preset with this name, then look at what actually started."""
+        host, player = self.find()
+        try:
+            listed = self._json(host, "getPresetInfo").get("preset_list") or []
+            wanted = normalise(preset_name)
+            number = next((int(p["number"]) for p in listed if normalise(str(p.get("name") or "")) == wanted), None)
+            if number is None:
+                raise CuratorError(
+                    "wiim_preset_missing",
+                    f"{player} has no preset called '{preset_name}' yet.",
+                    hint=(
+                        f"Once only: in the WiiM Home app open YouTube Music, find '{preset_name}' in the library, and save it "
+                        "as a preset. Then try again."
+                    ),
+                )
+            self._send(host, f"MCUKeyShortClick:{number}")
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            raise CuratorError("wiim_error", f"{player} did not accept the request.", retryable=True) from exc
+        return {"player": player, "preset": number, **self._confirm(host, expected_titles)}
+
+    def _confirm(self, host: str, expected_titles: Collection[str]) -> dict[str, Any]:
+        expected = {normalise(t) for t in expected_titles}
+        playing = False
+        title = ""
+        for _ in range(8):
+            self._pause(1.5)
+            try:
+                playing = self._json(host, "getPlayerStatus").get("status") == "play"
+                title = str((self._json(host, "getMetaInfo").get("metaData") or {}).get("title") or "")
+            except (requests.RequestException, ValueError, AttributeError):
+                continue
+            # Until the change happens the player still reports whatever was on before.
+            if playing and normalise(title) in expected:
+                return {"playing": True, "now_playing": title, "matches_current_session": True}
+        if playing and title:
+            return {
+                "playing": True,
+                "now_playing": title,
+                "matches_current_session": False,
+                "note": (
+                    "The WiiM is playing something that is not in the current session. It may be using an old copy of the "
+                    "playlist: re-save the preset in the WiiM Home app, or cast the playlist from the phone."
+                ),
+            }
+        return {"playing": playing, "matches_current_session": None, "note": "The preset was pressed, but playback could not be confirmed."}
