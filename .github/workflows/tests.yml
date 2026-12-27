@@ -1,0 +1,47 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-install:
+    # Runs the real installer in Windows PowerShell 5.1, the version every Windows 11 PC has.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install as a user would
+        shell: cmd
+        run: |
+          mkdir "%APPDATA%\Claude"
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -SkipSignIn
+      - name: Run it a second time
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -SkipSignIn
+      - name: Start the server exactly as Claude Desktop is configured to
+        shell: cmd
+        run: .venv\Scripts\python.exe tests\check_claude_config.py
+      - name: Automated tests
+        shell: powershell
+        run: |
+          $env:Path = "$env:USERPROFILE\.local\bin;$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:Path"
+          uv sync --frozen --python 3.12
+          .venv\Scripts\python.exe -m pytest -q
+          exit $LASTEXITCODE
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx install uv
+      - run: uv sync --frozen --python ${{ matrix.python }}
+      - run: uv run --frozen pytest -q

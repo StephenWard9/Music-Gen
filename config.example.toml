@@ -1,0 +1,34 @@
+# Music Curator settings. Every line is optional: delete one to use its default.
+# The installer copies this file to  %USERPROFILE%\.music-curator\config.toml
+# Any setting can also be given as an environment variable, e.g. MUSIC_CURATOR_READ_ONLY=true
+
+timezone = "Australia/Melbourne"
+
+# true = never change anything in YouTube Music (local preferences still work)
+read_only = false
+
+# Name of the permanent playlist to assign to a WiiM preset
+ai_dj_title = "Steve's AI DJ"
+
+# comfort | balanced | explore | adventurous
+default_discovery_mode = "balanced"
+
+# Set only if your music lives on a YouTube brand account (see docs/TROUBLESHOOTING.md)
+# brand_account_id = ""
+
+[quality]
+duration_tolerance = 0.10        # 0.10 = within 10% of the requested length
+max_tracks_per_artist = 2        # per session
+min_artist_gap = 1               # other-artist tracks required between two by the same artist
+avoid_played_within_days = 14
+mix_tolerance_points = 15        # how far the discovery mix may drift before it is mentioned
+
+[familiarity]
+familiar_track_min_plays = 2     # fewer plays than this does not make a track "familiar"
+known_artist_min_plays = 3
+
+[limits]
+liked_songs = 5000
+library_items = 2000
+playlist_tracks = 1000
+saved_playlists = 40             # how many playlists by other people to read during analysis

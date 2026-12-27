@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Personal data and credentials: these belong in ~/.music-curator, never here
+auth.json
+browser.json
+oauth.json
+oauth_client.json
+config.toml
+*.db
+*.db-wal
+*.db-shm
+watch-history*
+takeout*.zip
+Takeout*/
+.env

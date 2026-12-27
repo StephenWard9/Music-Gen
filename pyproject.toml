@@ -1,0 +1,33 @@
+[project]
+name = "music-curator"
+version = "1.0.0"
+description = "A private, locally hosted MCP server that lets an AI assistant curate YouTube Music playlists."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp==2.4.1",
+    "ytmusicapi==1.12.5",
+    "pydantic==2.14.4",
+    "requests==2.34.2",
+    "tzdata>=2025.2",
+]
+
+[project.scripts]
+music-curator = "music_curator.server:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/music_curator"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"CURATOR_INSTRUCTIONS.md" = "music_curator/CURATOR_INSTRUCTIONS.md"
+
+[tool.pytest.ini_options]
+# Keep pytest away from the root-level test_connection.py, which talks to a real account.
+testpaths = ["tests"]
