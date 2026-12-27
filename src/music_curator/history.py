@@ -18,7 +18,7 @@ from .models import VIDEO_ID, Track, artist_key, song_key
 
 LIVE_HISTORY_NOTE = (
     "YouTube Music's history page only exposes a recent window, groups older plays under labels such as "
-    "'Last week', and does not say which plays were autoplay."
+    "'Last week', and does not say which plays were autoplay. At most one play per track per day is counted from it."
 )
 
 _MONTHS = {
@@ -117,10 +117,22 @@ _JSON_HELP = (
 
 def find_takeout(downloads: Path | None = None) -> Path:
     folder = downloads or Path.home() / "Downloads"
-    found = [*folder.glob("takeout-*.zip"), *folder.glob("watch-history*.json")] if folder.is_dir() else []
+    found = []
+    if folder.is_dir():
+        zips = list(folder.glob("takeout-*.zip"))
+        # Large exports are split, and only one part holds the history. If none does, the import explains.
+        found = [*filter(_holds_history, zips), *folder.glob("watch-history*.json")] or zips
     if not found:
         raise CuratorError("takeout_not_found", f"No Google Takeout export was found in {folder}.", hint=_JSON_HELP)
     return max(found, key=lambda p: p.stat().st_mtime)
+
+
+def _holds_history(path: Path) -> bool:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return any(_HISTORY_FILE.search(name) for name in archive.namelist())
+    except (zipfile.BadZipFile, OSError):
+        return False
 
 
 def _load_takeout(path: Path) -> list[Any]:

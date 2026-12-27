@@ -300,8 +300,7 @@ class Curator:
         ids = [t.video_id for t, _ in chosen]
         notes: list[str] = []
         if destination == AI_DJ:
-            playlist_id, notes = self.playlists.ensure_ai_dj()
-            written = self.playlists.replace(playlist_id, ids, "new session")
+            written, notes = self.playlists.write_ai_dj(ids)
         else:
             written = self.playlists.create(title, ids)
         dropped = set(written.get("not_added", []))

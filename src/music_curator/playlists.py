@@ -38,6 +38,7 @@ def playlist_url(playlist_id: str) -> str:
 class PlaylistManager:
     def __init__(self, db: Database, music: MusicService, settings: Settings, settle_seconds: float = 1.0):
         self.db, self.music, self.settings, self.settle_seconds = db, music, settings, settle_seconds
+        self.adopted = False  # whether the last ensure_ai_dj() reconnected to an existing playlist
 
     def require_writable(self) -> None:
         if self.settings.read_only:
@@ -102,14 +103,25 @@ class PlaylistManager:
     def ai_dj_id(self) -> str | None:
         return self.db.scalar("SELECT playlist_id FROM managed_playlists WHERE purpose = ? AND active = 1", (AI_DJ,))
 
+    def write_ai_dj(self, video_ids: list[str]) -> tuple[dict[str, Any], list[str]]:
+        """Put a session on the permanent playlist, making the playlist first if necessary."""
+        known = self.ai_dj_id()
+        playlist_id, notes = self.ensure_ai_dj()
+        if known == playlist_id or self.adopted:
+            return self.replace(playlist_id, video_ids, "new session"), notes
+        # Just created, so there is nothing to read or snapshot, and it may not be readable yet.
+        written = {"playlist_id": playlist_id, "title": self.settings.ai_dj_title, "url": playlist_url(playlist_id)}
+        return {**written, **self._append(playlist_id, video_ids, 0)}, notes
+
     def ensure_ai_dj(self) -> tuple[str, list[str]]:
         """The permanent playlist, keeping the same ID for as long as it exists."""
+        self.adopted = False
         self.require_writable()
         notes: list[str] = []
         known = self.ai_dj_id()
         if known:
             try:
-                self.music.playlist(known, 1)
+                self._contents(known)
                 return known, notes
             except CuratorError as error:
                 # Only a deleted playlist justifies a new ID, so check the library before believing it.
@@ -125,6 +137,7 @@ class PlaylistManager:
                 details = self.music.playlist(candidate["id"], 1)
                 if details["owned"] and MARKER in details["description"]:
                     self._track_playlist(candidate["id"], title, AI_DJ)
+                    self.adopted = True
                     return candidate["id"], [*notes, "Reconnected to the existing AI DJ playlist."]
                 notes.append(f"A playlist called '{title}' that this application did not make was left alone.")
         playlist_id = self.music.create_playlist(title, _DJ_DESCRIPTION)
@@ -147,11 +160,29 @@ class PlaylistManager:
     def _settled(self, playlist_id: str, expected: int) -> dict[str, Any]:
         """Re-read a playlist, allowing a moment for YouTube to show the change."""
         for attempt in range(4):
-            state = self.music.playlist(playlist_id, None)
-            if len(state["items"]) >= expected or attempt == 3:
-                return state
+            try:
+                state = self.music.playlist(playlist_id, None)
+            except CuratorError as error:
+                # A playlist created moments ago may not be readable yet.
+                if attempt == 3 or error.code not in ("not_found", "unexpected_response"):
+                    raise
+            else:
+                if len(state["items"]) >= expected or attempt == 3:
+                    return state
             time.sleep(self.settle_seconds * (attempt + 1))
         raise AssertionError("unreachable")
+
+    def _contents(self, playlist_id: str) -> dict[str, Any]:
+        """Read a managed playlist. YouTube's page for an empty playlist cannot always be parsed."""
+        try:
+            return self.music.playlist(playlist_id, None)
+        except CuratorError as error:
+            if error.code != "unexpected_response":
+                raise
+            for listed in self.music.playlists():
+                if listed["id"] == playlist_id and listed["owned"] and not listed["count"]:
+                    return {"title": listed["title"], "owned": True, "items": [], "tracks": []}
+            raise
 
     def _append(self, playlist_id: str, video_ids: list[str], already: int) -> dict[str, Any]:
         """Add tracks in order, then read the playlist back to see what really happened."""
@@ -245,7 +276,7 @@ class PlaylistManager:
             )
         if not video_ids:
             raise CuratorError("no_tracks", "Replacing a playlist needs at least one track.")
-        before = self.music.playlist(playlist_id, None)
+        before = self._contents(playlist_id)
         if not before["owned"]:
             raise CuratorError("not_owned", "YouTube Music says this account does not own the playlist, so it was left alone.")
         old = before["items"]

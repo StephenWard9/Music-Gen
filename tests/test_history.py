@@ -7,7 +7,7 @@ from conftest import NOW
 from fake_youtube import vid
 
 from music_curator.errors import CuratorError
-from music_curator.history import import_takeout, label_range
+from music_curator.history import find_takeout, import_takeout, label_range
 
 TODAY = date(2026, 12, 27)  # a Sunday
 
@@ -128,3 +128,10 @@ def test_forgotten_artists_and_evolution(curator, tmp_path):
 
 def test_fixture_clock():
     assert NOW.date() == TODAY
+
+
+def test_split_export_uses_the_part_with_the_history(tmp_path):
+    for name, member in (("takeout-x-001.zip", "Takeout/history/watch-history.json"), ("takeout-x-002.zip", "Takeout/a.mp4")):
+        with zipfile.ZipFile(tmp_path / name, "w") as archive:
+            archive.writestr(member, "[]")
+    assert find_takeout(tmp_path).name == "takeout-x-001.zip"

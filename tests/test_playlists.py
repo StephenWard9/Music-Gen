@@ -186,3 +186,17 @@ def test_writes_are_never_repeated_blindly(curator, youtube):
     youtube.fail["create_playlist"] = [requests.ReadTimeout()]
     assert error_from(curator.playlists.create, "x", [vid("new1")]).code == "network_error"
     assert youtube.calls.count("create_playlist") == 1
+
+
+def test_first_ai_dj_session_copes_with_an_unreadable_new_playlist(analysed, youtube):
+    """YouTube may not show a playlist for a moment after creating it."""
+    youtube.fail["get_playlist"] = [YTMusicServerError("Server returned HTTP 404: Not Found.\nx"), KeyError("contents")]
+    assert create(analysed, destination="ai_dj")["playlist"]["added"] == 6
+
+
+def test_ai_dj_emptied_by_hand_can_be_filled_again(analysed, youtube):
+    playlist = create(analysed, destination="ai_dj")["playlist"]["playlist_id"]
+    youtube.lists[playlist]["items"] = []
+    youtube.fail["get_playlist"] = [KeyError("contents")] * 2
+    create(analysed, ["new7", "frahm3"], "ai_dj")
+    assert youtube.ids(playlist) == [vid("new7"), vid("frahm3")]
