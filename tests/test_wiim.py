@@ -5,6 +5,7 @@ import requests
 
 from music_curator.curation import SessionTrack
 from music_curator.errors import CuratorError
+from music_curator import wiim
 from music_curator.wiim import WiiM, check_local
 from fake_youtube import vid
 
@@ -72,3 +73,35 @@ def test_problems_are_explained(analysed):
 @pytest.mark.parametrize("host", ["8.8.8.8", "example.com", "127.0.0.1", "192.168.1.5/x"])
 def test_only_home_network_addresses_are_allowed(host):
     assert code(lambda: check_local(host)) == "wiim_address_invalid"
+
+
+def test_search_goes_out_on_every_connection(monkeypatch):
+    """With a VPN as the default route, only the Wi-Fi connection can reach the player."""
+    made = []
+
+    class FakeSocket:
+        def __init__(self, *_):
+            self.address, self.replies = None, []
+            made.append(self)
+
+        def setsockopt(self, *_): ...
+
+        def bind(self, address):
+            if address[0] == "169.254.1.1":
+                raise OSError("connection is down")
+            self.address = address[0]
+
+        def sendto(self, *_):
+            if self.address == "192.168.0.10":
+                self.replies.append((b"HTTP/1.1 200 OK", ("192.168.0.226", 1900)))
+
+        def recvfrom(self, _):
+            return self.replies.pop()
+
+        def close(self): ...
+
+    monkeypatch.setattr(wiim, "local_addresses", lambda: ["100.64.0.1", "169.254.1.1", "192.168.0.10"])
+    monkeypatch.setattr(wiim.socket, "socket", FakeSocket)
+    monkeypatch.setattr(wiim.select, "select", lambda socks, *_: ([s for s in socks if s.replies], [], []))
+    assert wiim.discover(0.05) == ["192.168.0.226"]
+    assert len(made) == 3

@@ -10,6 +10,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+import select
 import socket
 import time
 import warnings
@@ -57,24 +58,48 @@ def send_command(host: str, command: str) -> str:
     return response.text
 
 
+def local_addresses() -> list[str]:
+    """This PC's address on each network it is connected to."""
+    try:
+        found = socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        found = []
+    # An empty address means "let Windows choose", which is the fallback when none are listed.
+    return [a for a in dict.fromkeys(found) if not a.startswith("127.")] or [""]
+
+
 def discover(seconds: float = 3.0) -> list[str]:
-    """Addresses of media players that answer a standard network search."""
+    """Addresses of media players that answer a standard network search.
+
+    Every connection is searched, because a VPN is often the default one and leads nowhere useful.
+    """
     found: list[str] = []
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.settimeout(0.5)
-        try:
-            for _ in range(2):
-                sock.sendto(_SEARCH.encode(), ("239.255.255.250", 1900))
-        except OSError:
-            return []
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
+    sockets: list[socket.socket] = []
+    try:
+        for address in local_addresses():
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sockets.append(sock)
             try:
-                _, (address, _) = sock.recvfrom(4096)
+                if address:
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(address))
+                sock.bind((address, 0))
+                for _ in range(2):
+                    sock.sendto(_SEARCH.encode(), ("239.255.255.250", 1900))
             except OSError:
-                continue
-            if address not in found:
-                found.append(address)
+                sockets.remove(sock)
+                sock.close()
+        deadline = time.monotonic() + seconds
+        while sockets and (remaining := deadline - time.monotonic()) > 0:
+            for sock in select.select(sockets, [], [], remaining)[0]:
+                try:
+                    _, (sender, _) = sock.recvfrom(4096)
+                except OSError:
+                    continue
+                if sender not in found:
+                    found.append(sender)
+    finally:
+        for sock in sockets:
+            sock.close()
     return found
 
 
