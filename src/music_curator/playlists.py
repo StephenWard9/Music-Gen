@@ -38,6 +38,7 @@ def playlist_url(playlist_id: str) -> str:
 class PlaylistManager:
     def __init__(self, db: Database, music: MusicService, settings: Settings, settle_seconds: float = 1.0):
         self.db, self.music, self.settings, self.settle_seconds = db, music, settings, settle_seconds
+        self._loaded: dict[str, Any] | None = None  # contents read by the last ensure_ai_dj(), to save a second read
         self.adopted = False  # whether the last ensure_ai_dj() reconnected to an existing playlist
 
     def require_writable(self) -> None:
@@ -108,20 +109,20 @@ class PlaylistManager:
         known = self.ai_dj_id()
         playlist_id, notes = self.ensure_ai_dj()
         if known == playlist_id or self.adopted:
-            return self.replace(playlist_id, video_ids, "new session"), notes
+            return self.replace(playlist_id, video_ids, "new session", self._loaded), notes
         # Just created, so there is nothing to read or snapshot, and it may not be readable yet.
         written = {"playlist_id": playlist_id, "title": self.settings.ai_dj_title, "url": playlist_url(playlist_id)}
         return {**written, **self._append(playlist_id, video_ids, 0)}, notes
 
     def ensure_ai_dj(self) -> tuple[str, list[str]]:
         """The permanent playlist, keeping the same ID for as long as it exists."""
-        self.adopted = False
+        self.adopted, self._loaded = False, None
         self.require_writable()
         notes: list[str] = []
         known = self.ai_dj_id()
         if known:
             try:
-                self._contents(known)
+                self._loaded = self._contents(known)
                 return known, notes
             except CuratorError as error:
                 # Only a deleted playlist justifies a new ID, so check the library before believing it.
@@ -268,7 +269,7 @@ class PlaylistManager:
             result.update(requested=0, added=0)
         return result
 
-    def replace(self, playlist_id: str, video_ids: list[str], reason: str) -> dict[str, Any]:
+    def replace(self, playlist_id: str, video_ids: list[str], reason: str, before: dict[str, Any] | None = None) -> dict[str, Any]:
         self.require_writable()
         if not self.managed(playlist_id):
             raise CuratorError(
@@ -276,7 +277,7 @@ class PlaylistManager:
             )
         if not video_ids:
             raise CuratorError("no_tracks", "Replacing a playlist needs at least one track.")
-        before = self._contents(playlist_id)
+        before = before or self._contents(playlist_id)
         if not before["owned"]:
             raise CuratorError("not_owned", "YouTube Music says this account does not own the playlist, so it was left alone.")
         old = before["items"]

@@ -5,6 +5,8 @@
     Do not run the YouTube Music sign-in. Run setup_auth.py later.
 .PARAMETER SkipClaude
     Do not add the server to Claude Desktop's settings.
+.PARAMETER ChatGPT
+    Also add the server to the ChatGPT desktop app.
 .PARAMETER Uninstall
     Remove the server from Claude Desktop's settings. Your data stays until you run delete_data.py.
 #>
@@ -12,6 +14,7 @@
 param(
     [switch]$SkipSignIn,
     [switch]$SkipClaude,
+    [switch]$ChatGPT,
     [switch]$Uninstall
 )
 
@@ -90,6 +93,11 @@ if (-not $SkipClaude) {
     Write-Step 'Adding Music Curator to Claude Desktop'
     & $python -m music_curator.claude_config
     $claudeFailed = ($LASTEXITCODE -ne 0)
+}
+
+if ($ChatGPT) {
+    Write-Step 'Adding Music Curator to the ChatGPT desktop app'
+    & $python -m music_curator.chatgpt_config
 }
 
 Write-Step 'Finished'

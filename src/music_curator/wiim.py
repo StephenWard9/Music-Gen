@@ -167,8 +167,11 @@ class WiiM:
         self.db.set_meta("wiim_host", players[0][0])
         return players[0]
 
-    def play_preset(self, preset_name: str, expected_titles: Collection[str]) -> dict[str, Any]:
-        """Press the preset with this name, then look at what actually started."""
+    def play_preset(self, preset_name: str, expected_titles: Callable[[], Collection[str]]) -> dict[str, Any]:
+        """Press the preset with this name, then look at what actually started.
+
+        The titles are fetched after pressing, so that music starts sooner.
+        """
         host, player = self.find()
         try:
             listed = self._json(host, "getPresetInfo").get("preset_list") or []
@@ -186,7 +189,7 @@ class WiiM:
             self._send(host, f"MCUKeyShortClick:{number}")
         except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
             raise CuratorError("wiim_error", f"{player} did not accept the request.", retryable=True) from exc
-        return {"player": player, "preset": number, **self._confirm(host, expected_titles)}
+        return {"player": player, "preset": number, **self._confirm(host, expected_titles())}
 
     def control(self, action: str) -> dict[str, Any]:
         """Pause, resume, stop or skip, then report the state the player is really in."""
@@ -194,8 +197,8 @@ class WiiM:
         host, player = self.find()
         try:
             self._send(host, f"setPlayerCmd:{command}")
-            for _ in range(4):
-                self._pause(1)
+            for _ in range(12):
+                self._pause(0.3)
                 state = self._json(host, "getPlayerStatus").get("status")
                 if state in wanted:
                     break
@@ -229,8 +232,8 @@ class WiiM:
         expected = {normalise(t) for t in expected_titles}
         playing = False
         title = ""
-        for _ in range(8):
-            self._pause(1.5)
+        for _ in range(24):
+            self._pause(0.5)
             try:
                 playing = self._json(host, "getPlayerStatus").get("status") == "play"
                 title = str((self._json(host, "getMetaInfo").get("metaData") or {}).get("title") or "")

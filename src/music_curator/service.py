@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import threading
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -113,6 +114,30 @@ class Curator:
                 }
             results.append({k: v for k, v in item.items() if v is not None})
         return {kind: results}
+
+    def search_songs(self, queries: Sequence[str], per_query: int) -> dict[str, Any]:
+        """Several song searches at once. Only the network part runs in parallel; the database stays on one thread."""
+        _ = self.music.client  # sign in once, before the threads start
+
+        def look(query: str) -> list[dict[str, Any]] | CuratorError:
+            try:
+                return self.music.search(query, "songs", per_query)
+            except CuratorError as error:
+                return error
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            found = list(pool.map(look, queries))
+        failures = [f for f in found if isinstance(f, CuratorError)]
+        if len(failures) == len(found):
+            raise failures[0]
+        index = self.taste.familiarity_index()
+        return {
+            "results": [
+                {"query": q, "problem": f.code} if isinstance(f, CuratorError)
+                else {"query": q, "tracks": self._present(tracks_from_raw(f), index)}
+                for q, f in zip(queries, found, strict=True)
+            ]
+        }
 
     def artist_tracks(self, artist: str, limit: int) -> dict[str, Any]:
         page = self.music.artist(self._artist_id(artist))
@@ -283,9 +308,12 @@ class Curator:
         tracks: Sequence[curation.SessionTrack],
         destination: str,
         intention: str | None,
+        play_on_wiim: bool = False,
         **brief: Any,
     ) -> dict[str, Any]:
         self.playlists.require_writable()
+        if play_on_wiim and destination != AI_DJ:
+            raise CuratorError("invalid_request", "The WiiM can only play the AI DJ playlist. Use destination 'ai_dj'.")
         if intention and len(intention) > 200:
             raise CuratorError("too_long", "Keep the intention under 200 characters, describing the music only.")
         chosen, report, index = self._prepare(tracks, **brief)
@@ -315,7 +343,14 @@ class Curator:
             report,
             [(t, s, index.classify(t)) for t, s in chosen if t.video_id not in dropped],
         )
-        return {"session_id": session_id, "playlist": written, "report": report, "notes": notes}
+        result = {"session_id": session_id, "playlist": written, "report": report, "notes": notes}
+        if play_on_wiim:
+            titles = [t.title for t, _ in chosen]
+            try:
+                result["wiim"] = self.wiim.play_preset(self.settings.ai_dj_title, lambda: titles)
+            except CuratorError as error:  # the session itself was still created
+                result["wiim"] = error.to_dict()
+        return result
 
     def _record_session(
         self,
@@ -401,10 +436,13 @@ class Curator:
         return {"title": data["title"], "url": playlist_url(data["id"]), "privacy": data["privacy"], "tracks": data["count"]}
 
     def play_on_wiim(self) -> dict[str, Any]:
+        return self.wiim.play_preset(self.settings.ai_dj_title, self._ai_dj_titles)
+
+    def _ai_dj_titles(self) -> list[str]:
         playlist = self.music.playlist(self.playlists.resolve(AI_DJ), None)
         if not playlist["tracks"]:
             raise CuratorError("no_tracks", "The AI DJ playlist is empty. Create a session on it first.")
-        return self.wiim.play_preset(self.settings.ai_dj_title, [t.title for t in playlist["tracks"]])
+        return [t.title for t in playlist["tracks"]]
 
     def status(self) -> dict[str, Any]:
         signed_in: dict[str, Any]

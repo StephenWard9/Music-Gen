@@ -132,3 +132,13 @@ def test_real_process_over_stdio(tmp_path):
         )
     )
     assert talk(restarted, second)["preferences"][0]["statement"] == "warm analogue synths"
+
+
+def test_many_songs_are_found_in_one_call(analysed, youtube):
+    from ytmusicapi.exceptions import YTMusicServerError
+
+    result = analysed.search_songs(["Nils Frahm", "nothing matches this"], 2)["results"]
+    assert len(result[0]["tracks"]) == 2 and result[1]["tracks"] == []
+    youtube.fail["search"] = [YTMusicServerError("Server returned HTTP 400: Bad Request.")]
+    codes = [r.get("problem") for r in analysed.search_songs(["Nils Frahm", "Nils Frahm"], 1)["results"]]
+    assert sorted(codes, key=str) == [None, "youtube_error"]

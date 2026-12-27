@@ -61,6 +61,19 @@ def test_finds_the_player_and_presses_the_right_preset(analysed):
     analysed.play_on_wiim()
 
 
+def test_session_and_playback_in_one_call(analysed):
+    player = FakePlayer()
+    attach(analysed, player)
+    brief = dict(stages=[], target_minutes=None, mode=None, unfamiliar_percent=None, accept_issues=[])
+    tracks = [SessionTrack(video_id=vid("frahm0")), SessionTrack(video_id=vid("new1"))]
+    assert analysed.create_session("x", tracks, "ai_dj", None, True, **brief)["wiim"]["matches_current_session"] is True
+    assert player.pressed == [2]
+    player.presets = ("Radio",)
+    result = analysed.create_session("x", tracks, "ai_dj", None, True, **brief)
+    assert result["playlist"]["added"] == 2 and result["wiim"]["error"]["code"] == "wiim_preset_missing"
+    assert code(lambda: analysed.create_session("x", tracks, "new_playlist", None, True, **brief)) == "invalid_request"
+
+
 def test_old_copy_of_the_playlist_is_reported(analysed):
     attach(analysed, FakePlayer(title="Last week's song"))
     result = analysed.play_on_wiim()

@@ -341,6 +341,9 @@ def build_server(open_curator: Callable[[], Curator]) -> MCPServer:
         accept_issues: Annotated[
             list[str] | None, Field(description="Codes of blocking issues that are intentional, e.g. ['unwanted_version']")
         ] = None,
+        play_on_wiim: Annotated[
+            bool, Field(description="Also start it on the WiiM. Needs destination 'ai_dj'. Only when the user wants to hear it now")
+        ] = False,
     ) -> Result:
         """Create a complete, ordered private playlist from chosen tracks and return its link.
 
@@ -352,6 +355,7 @@ def build_server(open_curator: Callable[[], Curator]) -> MCPServer:
                 tracks,
                 destination,
                 intention,
+                play_on_wiim,
                 stages=stages or [],
                 target_minutes=target_minutes,
                 mode=discovery_mode,
@@ -411,6 +415,17 @@ def build_server(open_curator: Callable[[], Curator]) -> MCPServer:
         return run(lambda c: c.save_session(session_id, title))
 
     @server.tool(annotations=READ)
+    def search_songs(
+        queries: Annotated[
+            list[Annotated[str, Field(min_length=1, max_length=200)]],
+            Field(min_length=1, max_length=25, description="One per track wanted, e.g. 'Orbital Halcyon'"),
+        ],
+        per_query: Annotated[int, Field(ge=1, le=10)] = 3,
+    ) -> Result:
+        """Look up many songs in one call. Much faster than repeating search_music, so use it to find a session's tracks."""
+        return run(lambda c: c.search_songs(queries, per_query))
+
+    @server.tool(annotations=READ)
     def get_playlist_url(playlist: PlaylistRef) -> Result:
         """Return a playable YouTube Music link for a playlist, after checking that it exists."""
         return run(lambda c: c.playlist_link(playlist))
@@ -419,7 +434,7 @@ def build_server(open_curator: Callable[[], Curator]) -> MCPServer:
     def play_on_wiim() -> Result:
         """Start the AI DJ playlist on the user's WiiM player. Use only when they want to hear it there now.
 
-        First put the session on the AI DJ playlist with create_listening_session(destination='ai_dj').
+        For a new session, use create_listening_session with destination='ai_dj' and play_on_wiim=true instead.
         """
         return run(lambda c: c.play_on_wiim())
 
