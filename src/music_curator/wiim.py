@@ -1,4 +1,4 @@
-"""Starts the AI DJ preset on a WiiM player over the home network.
+"""Starts the AI DJ preset on a WiiM player over the home network, and controls playback.
 
 WiiM has no way to be handed a YouTube Music playlist directly, but its local HTTP API can press a
 preset. So the user saves the permanent AI DJ playlist to a preset once, and this presses it.
@@ -28,6 +28,15 @@ _SEARCH = (
     "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
     "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
 )
+
+# What to send for each action, and the player states that show it worked.
+_ACTIONS: dict[str, tuple[str, set[str]]] = {
+    "pause": ("pause", {"pause", "stop"}),
+    "resume": ("resume", {"play"}),
+    "stop": ("stop", {"stop", "pause"}),
+    "next": ("next", {"play"}),
+    "previous": ("prev", {"play"}),
+}
 
 
 def check_local(host: str) -> str:
@@ -178,6 +187,43 @@ class WiiM:
         except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
             raise CuratorError("wiim_error", f"{player} did not accept the request.", retryable=True) from exc
         return {"player": player, "preset": number, **self._confirm(host, expected_titles)}
+
+    def control(self, action: str) -> dict[str, Any]:
+        """Pause, resume, stop or skip, then report the state the player is really in."""
+        command, wanted = _ACTIONS[action]
+        host, player = self.find()
+        try:
+            self._send(host, f"setPlayerCmd:{command}")
+            for _ in range(4):
+                self._pause(1)
+                state = self._json(host, "getPlayerStatus").get("status")
+                if state in wanted:
+                    break
+        except (requests.RequestException, ValueError) as exc:
+            raise CuratorError("wiim_error", f"{player} did not accept the request.", retryable=True) from exc
+        result = {"player": player, "action": action, "done": state in wanted, "state": state}
+        if action == "resume" and state not in wanted:
+            result["note"] = "Nothing was left to resume. Use play_on_wiim to start the playlist again."
+        return result
+
+    def set_volume(self, level: int | None, change_percent: int | None) -> dict[str, Any]:
+        """Set the volume, or change it by a percentage of what it is now."""
+        if (level is None) == (change_percent is None):
+            raise CuratorError("invalid_volume", "Give either a level or a change_percent, not both.")
+        host, player = self.find()
+        try:
+            before = int(self._json(host, "getPlayerStatus")["vol"])
+            if level is None:
+                level = round(before * (1 + change_percent / 100))
+                if level == before and change_percent:
+                    level += 1 if change_percent > 0 else -1  # small levels would otherwise round to no change
+            level = max(0, min(100, level))
+            self._send(host, f"setPlayerCmd:vol:{level}")
+            self._pause(0.5)
+            after = int(self._json(host, "getPlayerStatus")["vol"])
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            raise CuratorError("wiim_error", f"{player} did not accept the request.", retryable=True) from exc
+        return {"player": player, "volume_before": before, "volume": after, "done": after == level}
 
     def _confirm(self, host: str, expected_titles: Collection[str]) -> dict[str, Any]:
         expected = {normalise(t) for t in expected_titles}

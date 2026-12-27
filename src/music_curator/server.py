@@ -423,6 +423,21 @@ def build_server(open_curator: Callable[[], Curator]) -> MCPServer:
         """
         return run(lambda c: c.play_on_wiim())
 
+    @server.tool(annotations=WRITE)
+    def control_wiim(action: Literal["pause", "resume", "stop", "next", "previous"]) -> Result:
+        """Pause, resume, stop or skip whatever is playing on the user's WiiM player."""
+        return run(lambda c: c.wiim.control(action))
+
+    @server.tool(annotations=WRITE)
+    def set_wiim_volume(
+        level: Annotated[int | None, Field(ge=0, le=100, description="Exact volume to set")] = None,
+        change_percent: Annotated[
+            int | None, Field(ge=-100, le=50, description="Change relative to the current volume: -25 turns 40 into 30")
+        ] = None,
+    ) -> Result:
+        """Set or change the WiiM's volume. Give one of the two. It plays aloud, so never go louder than asked."""
+        return run(lambda c: c.wiim.set_volume(level, change_percent))
+
     return server
 
 

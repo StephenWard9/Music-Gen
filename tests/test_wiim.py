@@ -13,6 +13,7 @@ from fake_youtube import vid
 class FakePlayer:
     def __init__(self, presets=("Radio", "Steve's AI DJ"), title="Piece 0", project="WiiM_Pro_with_gc4a"):
         self.presets, self.title, self.project, self.pressed = presets, title, project, []
+        self.state, self.volume, self.sent = "play", 50, []
 
     def __call__(self, host, command):
         if host != "192.168.1.50":
@@ -20,11 +21,18 @@ class FakePlayer:
         if command.startswith("MCUKeyShortClick:"):
             self.pressed.append(int(command.split(":")[1]))
             return "OK"
+        if command.startswith("setPlayerCmd:"):
+            self.sent.append(command.removeprefix("setPlayerCmd:"))
+            if command.startswith("setPlayerCmd:vol:"):
+                self.volume = int(command.split(":")[2])
+            else:
+                self.state = {"stop": "stop", "pause": "pause"}.get(self.sent[-1], "play")
+            return "OK"
         return json.dumps(
             {
                 "getStatusEx": {"DeviceName": "Lounge", "project": self.project},
                 "getPresetInfo": {"preset_list": [{"number": n, "name": p} for n, p in enumerate(self.presets, 1)]},
-                "getPlayerStatus": {"status": "play"},
+                "getPlayerStatus": {"status": self.state, "vol": str(self.volume)},
                 "getMetaInfo": {"metaData": {"title": self.title}},
             }[command]
         )
@@ -68,6 +76,32 @@ def test_problems_are_explained(analysed):
     attach(analysed, FakePlayer(), search=list)
     analysed.db.execute("DELETE FROM meta WHERE key = 'wiim_host'")
     assert code(analysed.play_on_wiim) == "wiim_not_found"
+
+
+def test_playback_controls(analysed):
+    player = FakePlayer()
+    attach(analysed, player)
+    for action in ("pause", "resume", "next", "previous", "stop"):
+        assert analysed.wiim.control(action)["done"] is True
+    assert player.sent == ["pause", "resume", "next", "prev", "stop"] and player.pressed == []
+
+
+@pytest.mark.parametrize(
+    "start, level, change, expected",
+    [(50, None, -25, 38), (50, 20, None, 20), (90, None, 50, 100), (2, None, -10, 1), (0, None, -25, 0)],
+)
+def test_volume(analysed, start, level, change, expected):
+    player = FakePlayer()
+    player.volume = start
+    attach(analysed, player)
+    result = analysed.wiim.set_volume(level, change)
+    assert (result["volume_before"], result["volume"], result["done"]) == (start, expected, True)
+
+
+def test_volume_needs_exactly_one_value(analysed):
+    attach(analysed, FakePlayer())
+    assert code(lambda: analysed.wiim.set_volume(None, None)) == "invalid_volume"
+    assert code(lambda: analysed.wiim.set_volume(10, 10)) == "invalid_volume"
 
 
 @pytest.mark.parametrize("host", ["8.8.8.8", "example.com", "127.0.0.1", "192.168.1.5/x"])

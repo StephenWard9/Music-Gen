@@ -53,7 +53,7 @@ Then ask things like *"Which artists did I love three years ago that I've forgot
 
 Ask for a session *"on my AI DJ playlist"* and it replaces the contents of one permanent playlist, **Steve's AI DJ**, keeping the same playlist ID. The previous contents are saved first, so *"put the last session back"* works, as does *"keep this one"*.
 
-Save that playlist as a preset in the WiiM Home app once, and you can say *"play it on the WiiM"*. Whether the preset picks up new sessions by itself is **not yet confirmed**; see [docs/WIIM.md](docs/WIIM.md).
+Save that playlist as a preset in the WiiM Home app once, and you can say *"play it on the WiiM"*. The preset picked up a new session by itself when tested, and Claude can also pause, skip, stop and change the volume; see [docs/WIIM.md](docs/WIIM.md).
 
 ## What it can and cannot know
 

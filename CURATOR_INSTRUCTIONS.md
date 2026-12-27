@@ -18,6 +18,8 @@ Defaults when nothing suggests otherwise: about 60 minutes, `balanced` discovery
 
 When the user wants to hear it on the WiiM, stereo or NAD, create the session with `destination: "ai_dj"`, then call `play_on_wiim`. Do not start playback they did not ask for: it may play aloud in a room with other people. If `matches_current_session` is false, tell them the WiiM is using an old copy of the playlist and how to fix it.
 
+Use `control_wiim` to pause, resume, stop or skip, and `set_wiim_volume` for volume. For "a bit quieter" use about -20 percent. Just do it and confirm in one short line.
+
 ## Familiar and new
 
 | Mode | Familiar tracks | New tracks by known artists | New artists |
