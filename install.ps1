@@ -58,7 +58,7 @@ if (-not $uv) {
 Write-Host "Using $uv"
 
 Write-Step 'Installing Music Curator'
-& $uv sync --frozen --no-dev --python 3.12
+& $uv sync --frozen --no-dev --compile-bytecode --python 3.12
 if ($LASTEXITCODE -ne 0) {
     throw 'Installation failed. If Claude Desktop is running, quit it from the system tray and try again.'
 }
@@ -100,6 +100,7 @@ if (-not $SkipSignIn -and -not $signedIn) {
 if ($claudeFailed) {
     Write-Host 'Claude Desktop was not set up automatically. README.md shows how to add it by hand.' -ForegroundColor Yellow
 }
-Write-Host 'Quit Claude Desktop completely (right-click its icon by the clock, then Quit) and open it again. Then ask:'
-Write-Host '  "Analyse my YouTube Music account and tell me what characterises my musical taste."' -ForegroundColor Green
+Write-Host 'Quit Claude Desktop completely (right-click its icon by the clock, then Quit) and open it again.'
+Write-Host 'Wait a minute for the tools to load, start a NEW chat, and ask:'
+Write-Host '  "Use the music-curator tools to analyse my YouTube Music account."' -ForegroundColor Green
 exit 0

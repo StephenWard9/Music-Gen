@@ -19,20 +19,26 @@ def server_entry(python: Path) -> dict[str, Any]:
 
 
 def config_locations(environ: dict[str, str] | None = None) -> list[Path]:
-    """Every place Claude Desktop may read from on Windows.
+    """The settings files Claude Desktop reads on Windows.
 
-    The Microsoft Store style (MSIX) build reads a private copy under Packages, not the one in
-    AppData\\Roaming that its own Edit Config button may open.
+    The packaged (MSIX) build keeps a private copy under Packages, but only once it has written one.
+    Until then it reads the ordinary file in AppData\\Roaming. A private copy must never be created
+    here: it would hide the ordinary file, and with it the user's other servers and preferences.
     """
     env = dict(os.environ) if environ is None else environ
     found = []
+    packaged = False
     if local := env.get("LOCALAPPDATA"):
         for package in sorted(Path(local, "Packages").glob("Claude_*")):
-            found.append(package / "LocalCache" / "Roaming" / "Claude" / FILE_NAME)
+            packaged = True
+            private = package / "LocalCache" / "Roaming" / "Claude" / FILE_NAME
+            if private.exists():
+                found.append(private)
     if roaming := env.get("APPDATA"):
-        standard = Path(roaming, "Claude", FILE_NAME)
-        if standard.parent.is_dir() or not found:
-            found.append(standard)
+        ordinary = Path(roaming, "Claude", FILE_NAME)
+        if ordinary.exists() or not found:
+            if packaged or ordinary.parent.is_dir():
+                found.append(ordinary)
     return found
 
 

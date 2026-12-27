@@ -13,9 +13,9 @@ You need Claude Desktop and a browser signed in to YouTube Music.
 1. On this repository's page choose **Code > Download ZIP** and extract it somewhere permanent, such as `C:\Users\you\Music-Gen`. (Or use `git clone`.)
 2. Double-click **`install.cmd`**. It installs Python and the pinned libraries for your account only, then walks you through connecting YouTube Music.
 3. For the sign-in you copy one request from your browser. The installer reads it from the clipboard, so there is nothing to paste. **Never paste it into an AI chat**: it gives access to your account.
-4. Quit Claude Desktop from its icon by the clock, open it again, and ask:
+4. Quit Claude Desktop from its icon by the clock, open it again, wait a minute for the tools to load, then start a **new** chat and ask:
 
-   > Analyse my YouTube Music account and tell me what characterises my musical taste.
+   > Use the music-curator tools to analyse my YouTube Music account and tell me what characterises my musical taste.
 
    Then:
 
@@ -31,7 +31,7 @@ To check the connection at any time, including creating and deleting a temporary
 
 ### Adding it to Claude Desktop by hand
 
-The installer does this, with a backup. If it could not, merge [`claude_desktop_config.example.json`](claude_desktop_config.example.json) into Claude's settings file. Newer Windows builds read it from `%LOCALAPPDATA%\Packages\Claude_...\LocalCache\Roaming\Claude\`, which may not be the file that **Edit Config** opens.
+The installer does this, with a backup. If it could not, merge [`claude_desktop_config.example.json`](claude_desktop_config.example.json) into Claude's settings file. Newer Windows builds read it from `%LOCALAPPDATA%\Packages\Claude_...\LocalCache\Roaming\Claude\`, which may not be the file that **Edit Config** opens. If no file exists there, use `%APPDATA%\Claude\` and do not create one: it would hide your existing settings.
 
 For ChatGPT, see [docs/CHATGPT.md](docs/CHATGPT.md).
 

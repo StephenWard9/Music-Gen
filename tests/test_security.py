@@ -102,9 +102,32 @@ def test_claude_config_is_merged_not_overwritten(tmp_path):
     assert path.read_text() == "{broken"
 
 
-def test_claude_config_finds_both_windows_builds(tmp_path):
-    (tmp_path / "Local/Packages/Claude_pzs8sxrjxfjjc").mkdir(parents=True)
-    (tmp_path / "Roaming/Claude").mkdir(parents=True)
+def claude_folders(tmp_path):
+    private = tmp_path / "Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude" / claude_config.FILE_NAME
+    ordinary = tmp_path / "Roaming/Claude" / claude_config.FILE_NAME
+    private.parent.mkdir(parents=True)
     env = {"LOCALAPPDATA": str(tmp_path / "Local"), "APPDATA": str(tmp_path / "Roaming")}
-    found = claude_config.config_locations(env)
-    assert len(found) == 2 and "LocalCache" in str(found[0])
+    return private, ordinary, env
+
+
+def test_private_claude_config_is_never_created(tmp_path):
+    """Creating it would hide the ordinary file, and every other server in it."""
+    private, ordinary, env = claude_folders(tmp_path)
+    assert claude_config.config_locations(env) == [ordinary]
+    ordinary.parent.mkdir(parents=True)
+    ordinary.write_text('{"mcpServers": {"other": {"command": "x"}}}')
+    assert claude_config.config_locations(env) == [ordinary]
+
+
+def test_both_claude_configs_are_updated_when_both_exist(tmp_path):
+    private, ordinary, env = claude_folders(tmp_path)
+    private.write_text("{}")
+    assert claude_config.config_locations(env) == [private]
+    ordinary.parent.mkdir(parents=True)
+    ordinary.write_text("{}")
+    assert claude_config.config_locations(env) == [private, ordinary]
+
+
+def test_missing_claude_is_reported(tmp_path):
+    env = {"LOCALAPPDATA": str(tmp_path / "Local"), "APPDATA": str(tmp_path / "Roaming")}
+    assert claude_config.config_locations(env) == []

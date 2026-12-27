@@ -2,11 +2,19 @@
 
 Start with `.venv\Scripts\python.exe test_connection.py` in the Music Curator folder. It shows which part is failing.
 
+## Claude opens the YouTube Music website instead
+
+That chat probably started before the tools had loaded. Wait a minute after opening Claude, start a new chat, and say "use the music-curator tools".
+
+## My other MCP servers disappeared after installing
+
+The first version of the installer (27 December 2026) could create a second Claude settings file that hid the original. Copy the missing entries under `mcpServers` from `%APPDATA%\Claude\claude_desktop_config.json` into the file under `%LOCALAPPDATA%\Packages\Claude_...\LocalCache\Roaming\Claude\`, then quit and reopen Claude.
+
 ## Claude does not show the Music Curator tools
 
 1. Quit Claude Desktop properly: right-click its icon by the clock and choose **Quit**. Closing the window is not enough.
 2. Run `.venv\Scripts\python.exe -m music_curator.claude_config`. It prints each settings file it updated.
-3. Newer Windows builds of Claude Desktop read `%LOCALAPPDATA%\Packages\Claude_...\LocalCache\Roaming\Claude\claude_desktop_config.json`, while **Edit Config** can open a different file in `%APPDATA%\Claude`. The command above updates both.
+3. Newer Windows builds of Claude Desktop read `%LOCALAPPDATA%\Packages\Claude_...\LocalCache\Roaming\Claude\claude_desktop_config.json`, while **Edit Config** can open a different file in `%APPDATA%\Claude`. The command above updates each one that exists.
 4. If you moved the Music Curator folder, run `install.cmd` again.
 5. The server's log is `mcp-server-music-curator.log` in the `logs` folder next to that settings file.
 
