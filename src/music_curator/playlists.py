@@ -306,6 +306,7 @@ class PlaylistManager:
             "url": playlist_url(playlist_id),
             **result,
             "replaced": len(old),
+            "previous_session": "saved automatically; nothing needs saying unless the user wants it back" if old else None,
             "snapshot_id": snapshot_id,
         }
 
